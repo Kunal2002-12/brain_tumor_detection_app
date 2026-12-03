@@ -1,31 +1,29 @@
+import base64
 import os
-import uuid
 
 import cv2
 import numpy as np
+import streamlit as st
 from PIL import Image
 from keras.models import load_model
 from keras.utils import normalize
-from flask import Flask, render_template, request, url_for
-from werkzeug.utils import secure_filename
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, 'BrainTumor10EpochsCategorical.h5')
-UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploaded')
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'bmp'}
+BG_PATH = os.path.join(BASE_DIR, 'static', 'bg.webp')
+ALLOWED_TYPES = ['png', 'jpg', 'jpeg', 'webp', 'bmp']
 INPUT_SIZE = 64
 
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-app = Flask(__name__)
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
-app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # 5 MB
-
-model = load_model(MODEL_PATH)
+@st.cache_resource(show_spinner="Loading model...")
+def get_model():
+    """Load the model once and share it across all users and reruns."""
+    return load_model(MODEL_PATH)
 
 
-def allowed_file(filename):
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+def decode_image(data):
+    """Turn uploaded bytes into an OpenCV BGR image (None if not an image)."""
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
 
 
 def preprocess(image):
@@ -38,65 +36,91 @@ def preprocess(image):
     return normalize(input_img, axis=1)
 
 
-def predict_image(filepath):
+def predict(image):
+    """Return (message, ok, probabilities). ok is False when the image is rejected."""
+    if image is None:
+        return "Not a valid image. Please upload a proper picture.", False, None
+
+    if image.shape[0] < 50 or image.shape[1] < 50:
+        return "Image too small. Please upload a clearer brain scan.", False, None
+
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    avg_pixel = np.mean(gray)
+    if avg_pixel < 10 or avg_pixel > 245:
+        return "Image is too dark or too bright to be a valid brain scan.", False, None
+
     try:
-        image = cv2.imread(filepath)
-
-        if image is None:
-            return "❌ Not a valid image. Please upload a proper picture."
-
-        # Check if image size is too small
-        if image.shape[0] < 50 or image.shape[1] < 50:
-            return "❌ Image too small. Please upload a clearer brain scan."
-
-        # Convert to grayscale and check average intensity
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        avg_pixel = np.mean(gray)
-
-        if avg_pixel < 10 or avg_pixel > 245:
-            return "❌ Image is too dark or too bright to be a valid brain scan."
-
-        prediction = model.predict(preprocess(image), verbose=0)
-        result = np.argmax(prediction, axis=1)[0]
-
-        return "✅ Brain Tumor Detected" if result == 1 else "✅ No Brain Tumor Detected"
-
+        probs = get_model().predict(preprocess(image), verbose=0)[0]
     except Exception as e:
         print("Error:", e)
-        return "❌ Could not process the image. Make sure it is a valid brain scan."
+        return "Could not process the image. Make sure it is a valid brain scan.", False, None
+
+    if int(np.argmax(probs)) == 1:
+        return "Brain Tumor Detected", True, probs
+    return "No Brain Tumor Detected", True, probs
 
 
-@app.errorhandler(413)
-def file_too_large(e):
-    return render_template('index.html', result="❌ File too large. Maximum size is 5 MB.",
-                           image_url=None), 413
+def add_styles():
+    bg_css = ""
+    if os.path.exists(BG_PATH):
+        with open(BG_PATH, 'rb') as f:
+            bg = base64.b64encode(f.read()).decode()
+        bg_css = f"""
+        .stApp {{
+            background: url("data:image/webp;base64,{bg}") no-repeat center center fixed;
+            background-size: cover;
+        }}"""
+    st.markdown(f"""
+    <style>
+        {bg_css}
+        .block-container {{
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 20px;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.5);
+            margin-top: 60px;
+            max-width: 650px;
+            padding: 2.5rem;
+        }}
+        .title {{
+            font-size: 2.5em;
+            font-weight: 700;
+            text-align: center;
+            background: linear-gradient(to right, #00f7ff, #6f00ff, #00ffae);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }}
+    </style>
+    """, unsafe_allow_html=True)
 
 
-@app.route('/', methods=['GET', 'POST'])
-def index():
-    if request.method == 'POST':
-        file = request.files.get('file')
-        if file is None or file.filename == '':
-            return render_template('index.html', result="❌ Please choose an image to upload.",
-                                   image_url=None)
-        if not allowed_file(file.filename):
-            return render_template('index.html',
-                                   result="❌ Unsupported file type. Use PNG, JPG, JPEG, WEBP or BMP.",
-                                   image_url=None)
+def main():
+    st.set_page_config(page_title="Brain Tumor Detection", page_icon="🧠", layout="centered")
+    add_styles()
 
-        filename = f"{uuid.uuid4().hex}_{secure_filename(file.filename)}"
-        filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
-        file.save(filepath)
-        result = predict_image(filepath)
-        if result.startswith("❌"):
-            # Rejected upload: don't keep it on disk or show it.
-            os.remove(filepath)
-            return render_template('index.html', result=result, image_url=None)
-        image_url = url_for('static', filename=f'uploaded/{filename}')
-        return render_template('index.html', result=result, image_url=image_url)
-    return render_template('index.html', result=None, image_url=None)
+    st.markdown('<div class="title">🧠 Brain Tumor Detection</div>', unsafe_allow_html=True)
+    st.write("Upload a brain MRI image and the model will predict whether a tumor is present.")
+
+    file = st.file_uploader("Upload a brain MRI image", type=ALLOWED_TYPES)
+
+    if file is not None:
+        image = decode_image(file.getvalue())
+        with st.spinner("Analyzing..."):
+            message, ok, probs = predict(image)
+
+        if not ok:
+            st.error(f"❌ {message}")
+        else:
+            confidence = float(np.max(probs)) * 100
+            if message == "Brain Tumor Detected":
+                st.error(f"🔴 {message}")
+            else:
+                st.success(f"✅ {message}")
+            st.metric("Confidence", f"{confidence:.1f}%")
+            st.image(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), caption="Uploaded image", width="stretch")
+
+    st.caption("⚠️ Educational project only. Not a medical device and not a substitute "
+               "for diagnosis by a qualified professional.")
 
 
 if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 10000))
-    app.run(host='0.0.0.0', port=port)
+    main()

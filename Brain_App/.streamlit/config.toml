@@ -1,0 +1,9 @@
+[server]
+headless = true
+maxUploadSize = 5        # MB
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"

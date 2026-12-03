@@ -1,6 +1,6 @@
 # 🧠 Brain Tumor Detection
 
-A Flask web app that uses a convolutional neural network (CNN) to classify a brain MRI image as **tumor** or **no tumor**. Upload an image in the browser and the app shows the prediction next to the uploaded scan.
+A [Streamlit](https://streamlit.io) web app that uses a convolutional neural network (CNN) to classify a brain MRI image as **tumor** or **no tumor**. Upload an image in the browser and the app shows the prediction, its confidence and the uploaded scan. It runs locally or in Docker.
 
 > ⚠️ **Disclaimer:** This is an educational project. It is **not** a medical device and must not be used for diagnosis. Always consult a qualified medical professional.
 
@@ -8,10 +8,10 @@ A Flask web app that uses a convolutional neural network (CNN) to classify a bra
 
 ## Features
 
-- Upload a brain MRI image (PNG, JPG, JPEG, WEBP or BMP, up to 5 MB) and get an instant prediction
+- Upload a brain MRI image (PNG, JPG, JPEG, WEBP or BMP, up to 5 MB) and get an instant prediction with a confidence score
 - Basic image checks: rejects files that aren't images, very small images, and images that are almost entirely black or white
-- Safe upload handling: cleaned file names, a unique name for each upload, and a file type check
-- Ready to deploy on [Render](https://render.com) with the included `render.yaml`
+- Images are processed in memory and never saved to disk
+- Docker image included, ready to deploy on [Render](https://render.com) with the included `render.yaml`
 
 ## Tech stack
 
@@ -19,26 +19,28 @@ A Flask web app that uses a convolutional neural network (CNN) to classify a bra
 |---|---|
 | Model | TensorFlow / Keras 3 (CNN) |
 | Image processing | OpenCV, Pillow, NumPy |
-| Web | Flask, Jinja2, HTML/CSS |
-| Production server | Gunicorn |
+| Web UI | Streamlit |
+| Container | Docker |
 
 ## Project structure
 
 ```
 brai_tumor_app/
-├── render.yaml                         # Render deployment blueprint
+├── render.yaml                         # Render deployment blueprint (Docker)
 ├── README.md
 └── Brain_App/
-    ├── app.py                          # Flask web app
+    ├── app.py                          # Streamlit web app
     ├── mainTrain.py                    # Model training script
     ├── mainTest.py                     # Predict one image from the command line
     ├── BrainTumor10EpochsCategorical.h5  # Trained model used by the app
     ├── requirements.txt
-    ├── templates/
-    │   └── index.html                  # Web UI
+    ├── Dockerfile
+    ├── .dockerignore
+    ├── .streamlit/
+    │   └── config.toml                 # Upload limit, dark theme, headless mode
+    ├── samples/                        # Example MRI images for testing
     └── static/
-        ├── bg.webp                     # Background image
-        └── uploaded/                   # Uploaded images are saved here
+        └── bg.webp                     # Background image
 ```
 
 ## Getting started
@@ -79,19 +81,30 @@ pip install -r Brain_App/requirements.txt
 ### 4. Run the app
 
 ```bash
-python Brain_App/app.py
+streamlit run Brain_App/app.py
 ```
 
-Open **http://localhost:10000** in your browser, choose an MRI image and click **Upload & Predict**.
+Open **http://localhost:8501** in your browser and upload an MRI image. You can try the images in `Brain_App/samples/`.
 
-The app reads its port from the `PORT` environment variable and uses 10000 if it isn't set.
+## Running with Docker
+
+Build the image and start a container (from the repo root):
+
+```bash
+docker build -t brain-tumor-app Brain_App
+docker run -p 8501:8501 brain-tumor-app
+```
+
+Then open **http://localhost:8501**.
+
+The container runs Streamlit on the port in the `PORT` environment variable (8501 by default), as a non-root user, with a health check on `/_stcore/health`.
 
 ## Command-line prediction
 
 Classify a single image without starting the web server:
 
 ```bash
-python Brain_App/mainTest.py path/to/image.jpg
+python Brain_App/mainTest.py Brain_App/samples/pred5.jpg
 ```
 
 Example output:
@@ -128,12 +141,9 @@ The app and `mainTest.py` use the same preprocessing as training. Keep them in s
 
 1. Push this repository to GitHub.
 2. On Render, click **New → Blueprint** and select the repository.
-3. Render reads `render.yaml` from the repo root. It installs the dependencies from `Brain_App/` and starts the app with:
-   ```
-   gunicorn app:app --workers 1 --timeout 120 --bind 0.0.0.0:$PORT
-   ```
+3. Render reads `render.yaml` from the repo root, builds the Docker image from `Brain_App/Dockerfile` and starts Streamlit on the port Render provides.
 
-The app uses about 270 MB of RAM with one worker, which fits Render's free plan. On the free plan, uploaded files are not kept after the service restarts.
+TensorFlow needs a few hundred MB of RAM, so keep an eye on memory in the Render dashboard if you use the free plan (512 MB).
 
 ## Limitations
 

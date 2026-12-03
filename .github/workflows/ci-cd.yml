@@ -5,6 +5,7 @@ on:
     workflow_dispatch:
 
 jobs:
+    #-------- Job 1: test--------------------------
     test:
         runs-on: ubuntu-latest
 
@@ -31,14 +32,26 @@ jobs:
                 python --version
                 pip list | grep -iE "tensorflow|keras|streamlit|opencv"
 
-        # steps:
-        #     - name: Look around BEFORE checkout
-        #       run: 
-        #         pwd
-        #         ls -la
+            - name: Smoke test - predict a sample
+              run: python mainTest.py samples/pred5.jpg
+       
+    #---- Job 2: ---------------
+    build:
+      needs: test
+      runs-on: ubuntu-latest
 
-            - name: get the code
-              uses: actions/checkout@v4
-              
-            - name: Look around AFTER checkout
-              run: ls -la
+      steps:
+        - name: get the code
+          uses: actions/checkout@v4
+
+        - name: Build Docker image
+          run: docker build -t brain-tumor-detection-app Brain_App
+
+    deploy:
+      needs: build
+      if: github.ref == 'ref/head/main'
+      runs-on: ubuntu-latest
+
+      steps:
+        - name: Trigger deploy
+          run: crul -fsS "${{ secrets.RENDER_DEPLOY_HOOK }}"

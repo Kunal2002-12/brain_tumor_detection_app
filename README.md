@@ -25,7 +25,7 @@ A [Streamlit](https://streamlit.io) web app that uses a convolutional neural net
 ## Project structure
 
 ```
-brai_tumor_app/
+brain_tumor_app/
 ├── render.yaml                         # Render deployment blueprint (Docker)
 ├── README.md
 └── Brain_App/
@@ -55,8 +55,8 @@ brai_tumor_app/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Kunal2002-12/brai_tumor_app.git
-cd brai_tumor_app
+git clone https://github.com/Kunal2002-12/brain_tumor_app.git
+cd brain_tumor_app
 ```
 
 ### 2. Create and activate a virtual environment

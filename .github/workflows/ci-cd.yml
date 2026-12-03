@@ -5,7 +5,21 @@ on:
     workflow_dispatch:
 
 jobs:
-    #-------- Job 1: test --------------------------
+    #-------- Job 1: lint (runs in parallel with test) --
+    lint:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: get the code
+              uses: actions/checkout@v4
+
+            - name: Install ruff
+              run: pip install ruff
+
+            - name: Lint
+              run: ruff check Brain_App --select E9,F63,F7,F82
+
+    #-------- Job 2: test --------------------------
     test:
         runs-on: ubuntu-latest
 
@@ -25,19 +39,24 @@ jobs:
                 cache-dependency-path: Brain_App/requirements.txt
 
             - name: Install dependencies
-              run: pip install -r requirements.txt
+              run: |
+                pip install -r requirements.txt
+                pip install "pytest<9.2"
 
             - name: check what got installed
               run: |
                 python --version
-                pip list | grep -iE "tensorflow|keras|streamlit|opencv"
+                pip list | grep -iE "tensorflow|keras|streamlit|opencv|pytest"
+
+            - name: Unit tests
+              run: pytest -v
 
             - name: Smoke test - predict a sample
               run: python mainTest.py samples/pred5.jpg
 
-    #-------- Job 2: build -------------------------
+    #-------- Job 3: build -------------------------
     build:
-        needs: test
+        needs: [lint, test]
         runs-on: ubuntu-latest
 
         steps:
@@ -47,7 +66,7 @@ jobs:
             - name: Build Docker image
               run: docker build -t brain-tumor-detection-app Brain_App
 
-    #-------- Job 3: deploy (main only) ------------
+    #-------- Job 4: deploy (main only) ------------
     deploy:
         needs: build
         if: github.ref == 'refs/heads/main'

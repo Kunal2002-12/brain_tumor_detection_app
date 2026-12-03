@@ -1,0 +1,20 @@
+name: brain_tumar_prediction
+
+on:
+    push:
+    workflow_dispatch:
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Look around BEFORE checkout
+              run: 
+                pwd
+                ls -la
+
+            - name: get the code
+              uses: actions/checkout@v4
+              
+            - name: Look around AFTER checkout
+              run: ls -la

@@ -25,7 +25,8 @@ A [Streamlit](https://streamlit.io) web app that uses a convolutional neural net
 ## Project structure
 
 ```
-brain_tumor_app/
+brain_tumor_detection_app/
+├── .github/workflows/ci-cd.yml         # CI/CD: lint, tests, Docker build, deploy
 ├── render.yaml                         # Render deployment blueprint (Docker)
 ├── README.md
 └── Brain_App/
@@ -40,6 +41,8 @@ brain_tumor_app/
     ├── wheels/                         # Downloaded packages (git-ignored)
     ├── .streamlit/
     │   └── config.toml                 # Upload limit, dark theme, headless mode
+    ├── pytest.ini                      # pytest settings
+    ├── tests/                          # Unit tests (run with: pytest)
     ├── samples/                        # Example MRI images for testing
     └── static/
         └── bg.webp                     # Background image
@@ -55,8 +58,8 @@ brain_tumor_app/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Kunal2002-12/brain_tumor_app.git
-cd brain_tumor_app
+git clone https://github.com/Kunal2002-12/brain_tumor_detection_app.git
+cd brain_tumor_detection_app
 ```
 
 ### 2. Create and activate a virtual environment

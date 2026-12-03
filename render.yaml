@@ -6,3 +6,4 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     plan: free
+    autoDeploy: false

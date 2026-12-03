@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 venv/
 .venv/
+Brain_App/wheels/*
+!Brain_App/wheels/.gitkeep

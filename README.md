@@ -36,6 +36,8 @@ brai_tumor_app/
     ├── requirements.txt
     ├── Dockerfile
     ├── .dockerignore
+    ├── download_wheels.ps1             # Offline package download for slow/blocked networks
+    ├── wheels/                         # Downloaded packages (git-ignored)
     ├── .streamlit/
     │   └── config.toml                 # Upload limit, dark theme, headless mode
     ├── samples/                        # Example MRI images for testing
@@ -96,6 +98,17 @@ docker run -p 8501:8501 brain-tumor-app
 ```
 
 Then open **http://localhost:8501**.
+
+### If the build hangs or times out at `pip install`
+
+Some networks (often office or campus networks) block Docker from reaching PyPI even though your computer can reach it. In that case, download the packages on your computer first and let Docker install them offline:
+
+```powershell
+.\Brain_App\download_wheels.ps1          # downloads ~450 MB into Brain_App/wheels/ (once)
+docker build -t brain-tumor-app Brain_App
+```
+
+The build prints `Installing from local wheels/ folder (offline)` and finishes in a few minutes. Run the script again whenever `requirements.txt` changes. The `wheels/` folder is git-ignored and is never copied into the image. If it is empty, the build installs from PyPI as usual.
 
 The container runs Streamlit on the port in the `PORT` environment variable (8501 by default), as a non-root user, with a health check on `/_stcore/health`.
 

@@ -1,9 +1,11 @@
-__pycache__/
-*.pyc
-venv/
-.venv/
-samples/
-mainTrain.py
-BrainTumor10Epochs.h5
-Dockerfile
-.dockerignore
+# Send Docker only the files the image needs (everything else is ignored)
+*
+!requirements.txt
+!app.py
+!BrainTumor10EpochsCategorical.h5
+!.streamlit
+!static
+# wheels/ must stay in the build context: the install step reads it
+!wheels
+**/__pycache__
+**/*.pyc

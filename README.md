@@ -25,7 +25,8 @@ A [Streamlit](https://streamlit.io) web app that uses a convolutional neural net
 ## Project structure
 
 ```
-brain_tumor_app/
+brain_tumor_detection_app/
+├── .github/workflows/ci-cd.yml         # CI/CD: lint, tests, Docker build, Render deploy
 ├── render.yaml                         # Render deployment blueprint (Docker)
 ├── README.md
 └── Brain_App/
@@ -37,6 +38,8 @@ brain_tumor_app/
     ├── Dockerfile
     ├── .dockerignore
     ├── download_wheels.ps1             # Offline package download for slow/blocked networks
+    ├── pytest.ini
+    ├── tests/                          # Unit tests (pytest)
     ├── wheels/                         # Downloaded packages (git-ignored)
     ├── .streamlit/
     │   └── config.toml                 # Upload limit, dark theme, headless mode
@@ -47,23 +50,31 @@ brain_tumor_app/
 
 ## Getting started
 
+You can run the app in two ways:
+
+- **[With Python](#option-a-run-with-python)**: install the packages in a virtual environment.
+- **[With Docker](#option-b-run-with-docker)**: no Python setup needed. Recommended if you just want to try the app.
+
 ### Prerequisites
 
-- **Python 3.10 – 3.12.** TensorFlow does not support Python 3.14 yet.
 - Git
+- For Option A: **Python 3.10 – 3.12** (3.11 recommended; CI and the Docker image use 3.11). TensorFlow does not support Python 3.14 yet.
+- For Option B: [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows / macOS) or Docker Engine (Linux)
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Kunal2002-12/brain_tumor_app.git
-cd brain_tumor_app
+git clone https://github.com/Kunal2002-12/brain_tumor_detection_app.git
+cd brain_tumor_detection_app
 ```
 
-### 2. Create and activate a virtual environment
+## Option A: Run with Python
+
+### 1. Create and activate a virtual environment
 
 **Windows (PowerShell)**
 ```powershell
-py -3.10 -m venv venv
+py -3.11 -m venv venv
 .\venv\Scripts\Activate.ps1
 ```
 
@@ -73,14 +84,14 @@ python3 -m venv venv
 source venv/bin/activate
 ```
 
-### 3. Install dependencies
+### 2. Install dependencies
 
 ```bash
 pip install --upgrade pip
 pip install -r Brain_App/requirements.txt
 ```
 
-### 4. Run the app
+### 3. Run the app
 
 ```bash
 streamlit run Brain_App/app.py
@@ -88,16 +99,61 @@ streamlit run Brain_App/app.py
 
 Open **http://localhost:8501** in your browser and upload an MRI image. You can try the images in `Brain_App/samples/`.
 
-## Running with Docker
+## Option B: Run with Docker
 
-Build the image and start a container (from the repo root):
+All commands run from the repo root. They work the same in PowerShell, macOS and Linux.
+
+### 1. Build the image
 
 ```bash
 docker build -t brain-tumor-app Brain_App
-docker run -p 8501:8501 brain-tumor-app
 ```
 
-Then open **http://localhost:8501**.
+The first build downloads TensorFlow and takes a few minutes. Later builds are fast: if you only change `app.py`, the installed packages are reused from the cache.
+
+### 2. Start a container
+
+```bash
+docker run --rm -p 8501:8501 brain-tumor-app
+```
+
+Open **http://localhost:8501** and upload an MRI image (try `Brain_App/samples/`). Press `Ctrl+C` to stop; `--rm` removes the container when it stops.
+
+### Run it in the background
+
+```bash
+docker run -d --name brain-tumor-app -p 8501:8501 brain-tumor-app
+docker ps                          # STATUS shows "(healthy)" after about a minute
+docker logs -f brain-tumor-app     # follow the logs (Ctrl+C stops following, not the app)
+docker stop brain-tumor-app        # stop it
+docker rm brain-tumor-app          # remove it
+```
+
+### Use a different port
+
+If port 8501 is already in use, map another port on your computer to the container:
+
+```bash
+docker run --rm -p 8080:8501 brain-tumor-app      # then open http://localhost:8080
+```
+
+### After changing the code
+
+Rebuild the image, then start a new container:
+
+```bash
+docker build -t brain-tumor-app Brain_App
+docker run --rm -p 8501:8501 brain-tumor-app
+```
+
+Only the files listed in `Brain_App/.dockerignore` go into the image (`app.py`, the model, `.streamlit/`, `static/` and `requirements.txt`). If you add a new file the app needs, add it to both `.dockerignore` and the `COPY` lines in the `Dockerfile`.
+
+### How the container runs
+
+- Base image: `python:3.11-slim`
+- Runs as a non-root user (`appuser`)
+- Streamlit listens on the port in the `PORT` environment variable (8501 by default). Render sets `PORT` itself.
+- Docker checks `/_stcore/health` every 30 seconds to report whether the app is healthy
 
 ### If the build hangs or times out at `pip install`
 
@@ -110,7 +166,7 @@ docker build -t brain-tumor-app Brain_App
 
 The build prints `Installing from local wheels/ folder (offline)` and finishes in a few minutes. Run the script again whenever `requirements.txt` changes. The `wheels/` folder is git-ignored and is never copied into the image. If it is empty, the build installs from PyPI as usual.
 
-The container runs Streamlit on the port in the `PORT` environment variable (8501 by default), as a non-root user, with a health check on `/_stcore/health`.
+The Dockerfile uses BuildKit features (`RUN --mount`). Docker Desktop and recent Docker Engine versions use BuildKit by default. On an older Docker, run `DOCKER_BUILDKIT=1 docker build ...`.
 
 ## Command-line prediction
 
@@ -124,6 +180,14 @@ Example output:
 ```
 probabilities [no, yes]: [0.001 0.999]
 result: Tumor
+```
+
+## Running the tests
+
+```bash
+cd Brain_App
+pip install pytest
+pytest -v
 ```
 
 ## Model
@@ -150,13 +214,27 @@ The app and `mainTest.py` use the same preprocessing as training. Keep them in s
    ```
    This writes a new `BrainTumor10EpochsCategorical.h5`.
 
+## CI/CD
+
+GitHub Actions ([`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml)) runs on every pull request and every push to `main`:
+
+1. **lint**: `ruff` checks `Brain_App` for syntax errors and undefined names
+2. **test**: installs the requirements on Python 3.11, runs `pytest` and predicts a sample image with `mainTest.py`
+3. **build**: builds the Docker image (only if lint and test pass)
+4. **deploy** (`main` only): calls the Render deploy hook, so Render deploys only code that passed CI
+
 ## Deploying to Render
 
 1. Push this repository to GitHub.
 2. On Render, click **New → Blueprint** and select the repository.
-3. Render reads `render.yaml` from the repo root, builds the Docker image from `Brain_App/Dockerfile` and starts Streamlit on the port Render provides.
+3. Render reads `render.yaml` from the repo root and creates a Docker web service that builds `Brain_App/Dockerfile` and starts Streamlit on the port Render provides.
+4. `render.yaml` sets `autoDeploy: false`, so Render doesn't deploy on every push. Deploys come from CI instead:
+   - In the Render service, open **Settings → Deploy Hook** and copy the URL.
+   - On GitHub, open **Settings → Secrets and variables → Actions** and add a repository secret named `RENDER_DEPLOY_HOOK` with that URL.
 
-TensorFlow needs a few hundred MB of RAM, so keep an eye on memory in the Render dashboard if you use the free plan (512 MB).
+Now every push to `main` that passes lint, tests and the Docker build is deployed automatically.
+
+TensorFlow needs a few hundred MB of RAM, so keep an eye on memory in the Render dashboard if you use the free plan (512 MB). Free instances also sleep when idle, so the first request after a while can take about a minute.
 
 ## Limitations
 

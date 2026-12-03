@@ -89,7 +89,9 @@
             <div class="result">
                 {{ result }}
             </div>
-            <img src="{{ image_url }}" alt="Uploaded Image">
+            {% if image_url %}
+                <img src="{{ image_url }}" alt="Uploaded Image">
+            {% endif %}
         {% endif %}
     </div>
 </body>

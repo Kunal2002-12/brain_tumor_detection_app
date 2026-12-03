@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+Brain_App/static/uploaded/*
+!Brain_App/static/uploaded/.gitkeep

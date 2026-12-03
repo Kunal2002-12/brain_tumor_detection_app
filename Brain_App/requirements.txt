@@ -1,6 +1,7 @@
-Flask
-tensorflow
-keras
-opencv-python
+Flask==3.1.*
+gunicorn==23.*
+tensorflow-cpu==2.20.*
+keras==3.10.*
+opencv-python-headless==4.*
 pillow
-numpy
+numpy<2.3
